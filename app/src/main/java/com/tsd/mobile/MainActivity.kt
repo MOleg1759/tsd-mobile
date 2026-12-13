@@ -260,7 +260,7 @@ class MainActivity : AppCompatActivity() {
             val parts = trimmed.split(COLUMN_SPLIT_REGEX)
             if (parts.size >= 3) {
                 val code = parts.first().trim()
-                val plan = parts.last().trim().replace(" ", "").toIntOrNull() ?: 0
+                val plan = parse1CQuantity(parts.last())
                 val name = parts.subList(1, parts.size - 1).joinToString(" ").trim()
                 if (code.isNotEmpty() && name.isNotEmpty()) {
                     parsed.add(ProductItem(code = code, name = name, plan = plan, fact = 0))
@@ -317,6 +317,14 @@ class MainActivity : AppCompatActivity() {
         val totalPlan = products.sumOf { it.plan }
         val totalFact = products.sumOf { it.fact }
         binding.tvSummary.text = "Позиций: ${products.size} | План: $totalPlan | Факт: $totalFact"
+    }
+
+    private fun parse1CQuantity(raw: String): Int {
+        val cleaned = raw.trim()
+            .replace("\u00A0", "")
+            .replace(" ", "")
+            .replace(',', '.')
+        return cleaned.toDoubleOrNull()?.toInt() ?: 0
     }
 
     private fun normalizeText(input: String): String {
