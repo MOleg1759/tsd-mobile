@@ -11,9 +11,11 @@ import android.media.ToneGenerator
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.InputType
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
@@ -86,7 +88,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         cameraExecutor = Executors.newSingleThreadExecutor()
-        toneGenerator = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 100)
+        toneGenerator = ToneGenerator(AudioManager.STREAM_MUSIC, 100)
 
         loadProducts()
 
@@ -96,10 +98,7 @@ class MainActivity : AppCompatActivity() {
                 saveAndRefresh()
             },
             onLongClick = { item ->
-                if (item.fact > 0) {
-                    item.fact -= 1
-                    saveAndRefresh()
-                }
+                showEditFactDialog(item)
             }
         )
         binding.rvProducts.layoutManager = LinearLayoutManager(this)
@@ -186,7 +185,7 @@ class MainActivity : AppCompatActivity() {
                         if (norm.isEmpty()) continue
                         val matched = codeIndex[norm]
                         if (matched != null) {
-                            pausedUntilMs = now + 1800L
+                            pausedUntilMs = now + 3000L
                             runOnUiThread { onProductScanned(matched) }
                             break
                         }
@@ -202,12 +201,47 @@ class MainActivity : AppCompatActivity() {
         item.fact += 1
         saveAndRefresh()
 
-        toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
+        val isOverPlan = item.fact > item.plan
+        if (isOverPlan) {
+            toneGenerator?.startTone(ToneGenerator.TONE_PROP_NACK, 300)
+            binding.tvScanBanner.setBackgroundColor(Color.parseColor("#E6C62828"))
+            binding.tvScanBanner.text = "⚠ [${item.code}] ${item.name} (Перебор: ${item.fact}/${item.plan})"
+        } else {
+            toneGenerator?.startTone(ToneGenerator.TONE_PROP_ACK, 150)
+            binding.tvScanBanner.setBackgroundColor(Color.parseColor("#E62E7D32"))
+            binding.tvScanBanner.text = "✓ [${item.code}] ${item.name} (+1)"
+        }
 
         mainHandler.removeCallbacks(hideBannerRunnable)
-        binding.tvScanBanner.text = "✓ [${item.code}] ${item.name} (+1)"
         binding.tvScanBanner.visibility = View.VISIBLE
-        mainHandler.postDelayed(hideBannerRunnable, 1800L)
+        mainHandler.postDelayed(hideBannerRunnable, 3000L)
+    }
+
+    private fun showEditFactDialog(item: ProductItem) {
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(item.fact.toString())
+            setSelection(text.length)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("[${item.code}] ${item.name}")
+            .setMessage("План: ${item.plan} | Введите Факт:")
+            .setView(input)
+            .setPositiveButton("OK") { _, _ ->
+                val newValue = input.text.toString().trim().toIntOrNull()
+                if (newValue != null && newValue >= 0) {
+                    item.fact = newValue
+                    saveAndRefresh()
+                }
+            }
+            .setNeutralButton("-1") { _, _ ->
+                if (item.fact > 0) {
+                    item.fact -= 1
+                    saveAndRefresh()
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
     }
 
     private fun findByNameDialog() {
@@ -217,6 +251,7 @@ class MainActivity : AppCompatActivity() {
         }
         val ocrText = lastRecognizedText
         if (ocrText.isBlank()) {
+            toneGenerator?.startTone(ToneGenerator.TONE_PROP_NACK, 250)
             Toast.makeText(this, "Текст с камеры ещё не распознан", Toast.LENGTH_SHORT).show()
             return
         }
@@ -269,6 +304,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (parsed.isEmpty()) {
+            toneGenerator?.startTone(ToneGenerator.TONE_PROP_NACK, 250)
             Toast.makeText(this, "Не удалось распознать строки 1С", Toast.LENGTH_LONG).show()
             return
         }
