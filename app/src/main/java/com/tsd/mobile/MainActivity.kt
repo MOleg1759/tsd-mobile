@@ -61,7 +61,7 @@ class MainActivity : AppCompatActivity() {
     private var toneGenerator: ToneGenerator? = null
 
     private var products: MutableList<ProductItem> = mutableListOf()
-    private var codeIndex: Map<String, ProductItem> = emptyMap()
+    private var codeIndex: Map<String, List<ProductItem>> = emptyMap()
 
     private var showOnlyDiffs = false
     private var isFlipped = false
@@ -183,8 +183,9 @@ class MainActivity : AppCompatActivity() {
                     for (token in tokens) {
                         val norm = normalizeText(token)
                         if (norm.isEmpty()) continue
-                        val matched = codeIndex[norm]
-                        if (matched != null) {
+                        val group = codeIndex[norm]
+                        if (group != null) {
+                            val matched = group.firstOrNull { it.fact < it.plan } ?: group.last()
                             pausedUntilMs = now + 3000L
                             runOnUiThread { onProductScanned(matched) }
                             break
@@ -344,7 +345,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun rebuildCodeIndex() {
-        codeIndex = products.associateBy { normalizeText(it.code) }
+        codeIndex = products.groupBy { normalizeText(it.code) }
     }
 
     private fun refreshList() {
